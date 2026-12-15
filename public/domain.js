@@ -1,5 +1,5 @@
 export const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export function studentEmail(code,username){code=code.trim().toLowerCase();username=username.trim().toLowerCase();if(!/^[a-z0-9]{8}$/.test(code)||!/^[a-z0-9_]{2,24}$/.test(username))throw Error('학급 코드와 아이디를 확인해 주세요');return `${code}.${username}@students.invalid`;}
+export function studentEmail(code,username){code=code.trim().toLowerCase();username=username.trim().toLowerCase();if(!/^[0-9]{4}$/.test(code)||!/^[a-z0-9_]{2,24}$/.test(username))throw Error('학급 코드와 아이디를 확인해 주세요');return `${code}.${username}@students.invalid`;}
 export function integer(value,min=1,max=1000000){const n=Number(value);if(!Number.isSafeInteger(n)||n<min||n>max)throw Error(`${min}~${max} 사이 정수를 입력해 주세요`);return n;}
 export function bankQuote(d,now=Date.now()){const required=Math.ceil(d.duration_days/d.interval_days);const mature=now>=new Date(d.matures_at).getTime();const eligible=mature&&(d.kind==='deposit'||d.paid_count>=required);return {required,mature,interest:eligible?Math.floor(Number(d.principal)*d.rate_bp/10000):0};}
 export function stockValue(holdings,companies){return holdings.reduce((sum,h)=>sum+Number(h.quantity)*Number(companies.find(c=>c.id===h.company_id)?.price||0),0);}

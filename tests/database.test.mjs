@@ -12,7 +12,23 @@ test('Postgres transactions, permissions and classroom economy', {skip:!process.
  create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;
  grant usage on schema auth to authenticated; grant execute on all functions in schema auth to authenticated;`);
  const migrationDir=new URL('../supabase/migrations/',import.meta.url);
- for(const file of (await readdir(migrationDir)).filter(f=>f.endsWith('.sql')).sort())await db.exec(await readFile(new URL(file,migrationDir),'utf8'));
+ const legacyOwner=randomUUID();let legacyClass;
+ for(const file of (await readdir(migrationDir)).filter(f=>f.endsWith('.sql')).sort()){
+  if(file.includes('four_digit_extra_pay')){
+   await db.query('insert into auth.users values($1)',[legacyOwner]);
+   legacyClass=(await db.query("insert into public.classrooms(owner_id,name,code) values($1,'기존 학급','legacy01') returning id",[legacyOwner])).rows[0].id;
+  }
+  await db.exec(await readFile(new URL(file,migrationDir),'utf8'));
+ }
+ await t.test('four digit codes preserve existing student auth identities',async()=>{
+  const legacy=(await db.query('select code,auth_prefix from public.classrooms where id=$1',[legacyClass])).rows[0];
+  assert.match(legacy.code,/^[0-9]{4}$/);assert.equal(legacy.auth_prefix,'legacy01');
+  await db.exec('set role anon');
+  assert.equal((await db.query('select public.student_login_email($1,$2) email',[legacy.code,'Student_1'])).rows[0].email,'legacy01.student_1@students.invalid');
+  await assert.rejects(db.query("select public.student_login_email('123','aa')"),/학급 코드/);
+  await assert.rejects(db.query("select * from public.members"),/permission denied/);
+  await db.exec('reset role');
+ });
  const teacher=randomUUID(),other=randomUUID(),s1=randomUUID(),s2=randomUUID();
  for(const id of [teacher,other,s1,s2])await db.query('insert into auth.users values($1)',[id]);
  const login=async(id,email)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,email})]);await db.exec('set role authenticated');};
@@ -95,6 +111,18 @@ test('Postgres transactions, permissions and classroom economy', {skip:!process.
   await login(teacher,'teacher@example.test');await rpc('price',{id:company,price:12,note:'새로운 기술 발표'});
   await login(s1,'code.aa@students.invalid');await assert.rejects(rpc('trade',{id:company,quantity:1,expected_price:10,reason:'오래된 가격'}),/주가가 바뀌/);
   await rpc('trade',{id:company,quantity:1,expected_price:12,reason:'기술 발표 확인'});assert.equal(await balance(s1),42);
+ });
+ await t.test('extra pay supports repeated bonuses, individual targets, taxes and idempotency',async()=>{
+  await login(teacher,'teacher@example.test');const req=randomUUID();
+  const payload={user_id:s1,kind:'bonus',amount:25,tax_bp:2000,memo:'행사 준비'};
+  await rpc('extra_pay',payload,req);await rpc('extra_pay',payload,req);assert.equal(await balance(s1),62);assert.equal(await balance(s2),111);
+  await login(teacher,'teacher@example.test');await rpc('extra_pay',payload);assert.equal(await balance(s1),82);
+  await login(teacher,'teacher@example.test');await rpc('extra_pay',{kind:'extra_salary',amount:10,tax_bp:0,memo:'추가 역할 수행'});
+  assert.equal(await balance(s1),92);assert.equal(await balance(s2),121);
+  await login(s1,'code.aa@students.invalid');await assert.rejects(rpc('extra_pay',payload),/담당 교사/);
+  await login(other,'other@example.test');await assert.rejects(rpc('extra_pay',payload),/담당 교사/);
+  await login(teacher,'teacher@example.test');await assert.rejects(rpc('extra_pay',{...payload,amount:-5}),/금액/);
+  assert.equal((await db.query('select salary from public.members where user_id=$1',[s1])).rows[0].salary,100);
  });
  await t.test('student records stay private; disabled accounts lose access',async()=>{
   await login(s2,'code.bb@students.invalid');assert.equal((await db.query("select * from public.orders")).rows.length,0);
