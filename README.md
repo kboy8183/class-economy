@@ -27,6 +27,8 @@ node scripts/serve.mjs
 node scripts/build.mjs
 ```
 
+DB 통합 테스트는 PostgreSQL 엔진 PGlite를 사용합니다. `npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3` 후 `PGLITE_MODULE=@electric-sql/pglite node --test tests/*.test.mjs`로 실행합니다. Windows PowerShell에서는 `$env:PGLITE_MODULE='@electric-sql/pglite'`를 먼저 설정합니다. GitHub Actions는 DB 통합 테스트도 실행합니다. 이 테스트는 Auth 역할·JWT를 모사하며 실제 Supabase 이메일 발송이나 Edge Function의 호스팅 상태를 대신 검증하지 않습니다.
+
 연결 전 ‘학생/교사 화면 둘러보기’는 예시 데이터를 표시하며 저장 작업은 실행하지 않습니다.
 
 ## 최초 연결

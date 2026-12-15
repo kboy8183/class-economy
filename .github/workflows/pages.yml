@@ -21,7 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3
       - run: node --test tests/*.test.mjs
+        env:
+          PGLITE_MODULE: '@electric-sql/pglite'
       - run: node scripts/build.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

@@ -6,6 +6,7 @@ const unit=()=>e(cls?.currency||'미소'), me=()=>data.members?.find(x=>x.user_i
 function toast(message){$('#toast').textContent=message;$('#toast').style.display='block';setTimeout(()=>$('#toast').style.display='none',4500);}
 function saveSession(s){if(s&&!s.expires_at)s.expires_at=Math.floor(Date.now()/1000)+Number(s.expires_in||3600);session=s;sessionStorage.setItem('economy_session',JSON.stringify(s));}
 async function request(path,{method='GET',body,auth=true,retry=true}={}){
+ if(demo)throw Error('둘러보기에서는 저장되지 않아요. 실제 계정으로 로그인해 주세요');
  if(!config.supabaseUrl||!config.supabaseKey)throw Error('Supabase 연결을 준비 중입니다');
  if(auth&&session&&session.expires_at*1000<Date.now()+60000)await refresh();
  const r=await fetch(config.supabaseUrl+path,{method,headers:{apikey:config.supabaseKey,'Content-Type':'application/json',...(auth&&session?{Authorization:`Bearer ${session.access_token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});

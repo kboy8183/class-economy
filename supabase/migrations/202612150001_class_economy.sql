@@ -111,13 +111,13 @@ grant execute on function public.create_class(text,text) to authenticated;
 
 create function public.economy_action(p_class uuid,p_action text,p_data jsonb,p_request uuid) returns jsonb language plpgsql security definer set search_path='' as $$
 declare
- actor uuid:=auth.uid(); teacher boolean; result jsonb; target uuid; n bigint; tax bigint; qty integer; total bigint; expected bigint;
+ v_actor uuid:=auth.uid(); teacher boolean; result jsonb; target uuid; n bigint; tax bigint; qty integer; total bigint; expected bigint;
  m public.members%rowtype; pr public.products%rowtype; bp public.bank_products%rowtype; dp public.deposits%rowtype; co public.companies%rowtype; ho public.holdings%rowtype;
 begin
- if actor is null then raise exception '로그인이 필요합니다'; end if;
+ if v_actor is null then raise exception '로그인이 필요합니다'; end if;
  perform pg_advisory_xact_lock(hashtextextended(p_class::text,0));
  if not economy_private.access(p_class) then raise exception '학급 접근 권한이 없습니다'; end if;
- select r.result into result from economy_private.requests r where r.actor=economy_action.actor and request_id=p_request;
+ select r.result into result from economy_private.requests r where r.actor=v_actor and request_id=p_request;
  if found then return result; end if;
  teacher:=economy_private.teacher(p_class);
  if p_action in ('member','payroll','tax','product','bank_product','company','price','fulfill','announcement') and not teacher then raise exception '교사만 실행할 수 있습니다'; end if;
@@ -128,7 +128,7 @@ begin
  elsif p_action='payroll' then
   if coalesce(p_data->>'period','') !~ '^\d{4}-\d{2}$' then raise exception '급여 월을 확인해 주세요'; end if;
   tax:=(p_data->>'tax_bp')::bigint;
-  if tax is null or tax not between 0 and 10000 then raise exception '세율은 0~100%입니다'; end if;
+  if tax is null or tax not between 0 and 10000 then raise exception '세율은 0~100%%입니다'; end if;
   for m in select * from public.members where class_id=p_class and active and (nullif(p_data->>'user_id','') is null or user_id=(p_data->>'user_id')::uuid) loop
    insert into economy_private.payroll values(p_class,m.user_id,p_data->>'period') on conflict do nothing;
    if found then
@@ -156,9 +156,9 @@ begin
   select * into pr from public.products where id=(p_data->>'id')::uuid and class_id=p_class and active and stock>0;
   if not found then raise exception '상품이 품절되었거나 판매 중이 아닙니다'; end if;
   if pr.price<>(p_data->>'expected_price')::bigint then raise exception '가격이 변경되었습니다. 새로 확인해 주세요'; end if;
-  perform economy_private.money(p_class,actor,-pr.price,'purchase',pr.name||' 구매');
+  perform economy_private.money(p_class,v_actor,-pr.price,'purchase',pr.name||' 구매');
   update public.products set stock=stock-1 where id=pr.id;
-  insert into public.orders(class_id,user_id,product_id,product_name,price) values(p_class,actor,pr.id,pr.name,pr.price);
+  insert into public.orders(class_id,user_id,product_id,product_name,price) values(p_class,v_actor,pr.id,pr.name,pr.price);
  elsif p_action='fulfill' then
   update public.orders set fulfilled=true where id=(p_data->>'id')::uuid and class_id=p_class;
  elsif p_action='bank_product' then
@@ -170,20 +170,20 @@ begin
   if not found then raise exception '판매 중인 상품이 아닙니다'; end if;
   n:=case when bp.kind='saving' then bp.installment else (p_data->>'amount')::bigint end;
   if n is null or n not between 1 and 1000000 then raise exception '가입 금액을 확인해 주세요'; end if;
-  perform economy_private.money(p_class,actor,-n,'deposit',bp.name||' 가입');
+  perform economy_private.money(p_class,v_actor,-n,'deposit',bp.name||' 가입');
   insert into public.deposits(class_id,user_id,product_id,name,kind,rate_bp,installment,interval_days,duration_days,principal,matures_at)
-  values(p_class,actor,bp.id,bp.name,bp.kind,bp.rate_bp,bp.installment,bp.interval_days,bp.duration_days,n,now()+make_interval(days=>bp.duration_days));
+  values(p_class,v_actor,bp.id,bp.name,bp.kind,bp.rate_bp,bp.installment,bp.interval_days,bp.duration_days,n,now()+make_interval(days=>bp.duration_days));
  elsif p_action in ('contribute','close_deposit') then
-  select * into dp from public.deposits where id=(p_data->>'id')::uuid and class_id=p_class and user_id=actor and closed_at is null;
+  select * into dp from public.deposits where id=(p_data->>'id')::uuid and class_id=p_class and user_id=v_actor and closed_at is null;
   if not found then raise exception '진행 중인 계좌가 없습니다'; end if;
   expected:=ceil(dp.duration_days::numeric/dp.interval_days);
   if p_action='contribute' then
    if dp.kind<>'saving' or now()>=dp.matures_at or dp.paid_count>=expected or now()<dp.last_payment+make_interval(days=>dp.interval_days) then raise exception '아직 납입일이 아니거나 납입이 끝났습니다'; end if;
-   perform economy_private.money(p_class,actor,-dp.installment,'deposit',dp.name||' 적금 납입');
+   perform economy_private.money(p_class,v_actor,-dp.installment,'deposit',dp.name||' 적금 납입');
    update public.deposits set principal=principal+dp.installment,paid_count=paid_count+1,last_payment=now() where id=dp.id;
   else
    n:=case when now()>=dp.matures_at and (dp.kind='deposit' or dp.paid_count>=expected) then dp.principal*dp.rate_bp/10000 else 0 end;
-   perform economy_private.money(p_class,actor,dp.principal+n,'withdrawal',dp.name||case when n>0 then ' 만기 수령' else ' 해지 (이자 없음)' end);
+   perform economy_private.money(p_class,v_actor,dp.principal+n,'withdrawal',dp.name||case when n>0 then ' 만기 수령' else ' 해지 (이자 없음)' end);
    update public.deposits set closed_at=now() where id=dp.id;
   end if;
  elsif p_action='company' then
@@ -200,18 +200,18 @@ begin
   qty:=(p_data->>'quantity')::integer;
   if qty is null or qty=0 or abs(qty)>10000 then raise exception '수량은 1~10,000주입니다'; end if;
   total:=co.price*qty;
-  select * into ho from public.holdings where user_id=actor and company_id=co.id;
+  select * into ho from public.holdings where user_id=v_actor and company_id=co.id;
   if qty<0 and (ho.quantity is null or ho.quantity < -qty) then raise exception '보유 주식이 부족합니다'; end if;
-  perform economy_private.money(p_class,actor,-total,'stock',co.name||case when qty>0 then ' 매수 ' else ' 매도 ' end||abs(qty)||'주');
+  perform economy_private.money(p_class,v_actor,-total,'stock',co.name||case when qty>0 then ' 매수 ' else ' 매도 ' end||abs(qty)||'주');
   if qty>0 then
-   insert into public.holdings(class_id,user_id,company_id,quantity,cost) values(p_class,actor,co.id,qty,total) on conflict(user_id,company_id) do update set quantity=public.holdings.quantity+qty,cost=public.holdings.cost+total;
-  else update public.holdings set cost=case when quantity+qty=0 then 0 else cost*(quantity+qty)/quantity end,quantity=quantity+qty where user_id=actor and company_id=co.id; end if;
-  insert into public.stock_trades(class_id,user_id,company_id,quantity,price,reason) values(p_class,actor,co.id,qty,co.price,trim(p_data->>'reason'));
+   insert into public.holdings(class_id,user_id,company_id,quantity,cost) values(p_class,v_actor,co.id,qty,total) on conflict(user_id,company_id) do update set quantity=public.holdings.quantity+qty,cost=public.holdings.cost+total;
+  else update public.holdings set cost=case when quantity+qty=0 then 0 else cost*(quantity+qty)/quantity end,quantity=quantity+qty where user_id=v_actor and company_id=co.id; end if;
+  insert into public.stock_trades(class_id,user_id,company_id,quantity,price,reason) values(p_class,v_actor,co.id,qty,co.price,trim(p_data->>'reason'));
  elsif p_action='announcement' then
   insert into public.announcements(class_id,title,body) values(p_class,trim(p_data->>'title'),trim(p_data->>'body'));
  else raise exception '지원하지 않는 작업입니다'; end if;
  result:=jsonb_build_object('ok',true);
- insert into economy_private.requests values(actor,p_request,result);
+ insert into economy_private.requests values(v_actor,p_request,result);
  return result;
 exception when check_violation then raise exception '잔액이 부족하거나 입력값이 허용 범위를 벗어났습니다';
 end $$;
