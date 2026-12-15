@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3
       - run: node --test tests/*.test.mjs
         env:

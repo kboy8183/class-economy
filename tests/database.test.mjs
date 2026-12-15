@@ -75,6 +75,26 @@ test('Postgres transactions, permissions and classroom economy', {skip:!process.
   await assert.rejects(rpc('close_deposit',{id}),/계좌가 없습니다/);
   assert.equal(await balance(s1),54);
  });
+ await t.test('savings schedule rejects early payment and rewards completed installments',async()=>{
+  await login(teacher,'teacher@example.test');await rpc('bank_product',{name:'적금',kind:'saving',rate_bp:1000,duration_days:3,interval_days:1,installment:10});
+  const b=(await db.query("select id from public.bank_products where kind='saving'")).rows[0].id;
+  await login(s2,'code.bb@students.invalid');await rpc('open_deposit',{id:b});
+  const d=(await db.query("select id from public.deposits where kind='saving'")).rows[0].id;
+  await assert.rejects(rpc('contribute',{id:d}),/납입일/);
+  for(let i=0;i<2;i++){await admin();await db.query("update public.deposits set last_payment=now()-interval '2 day' where id=$1",[d]);await login(s2,'code.bb@students.invalid');await rpc('contribute',{id:d});}
+  assert.equal(await balance(s2),78);
+  await admin();await db.query("update public.deposits set matures_at=now()-interval '1 day' where id=$1",[d]);
+  await login(s2,'code.bb@students.invalid');await rpc('close_deposit',{id:d});assert.equal(await balance(s2),111);
+  await login(s2,'code.bb@students.invalid');await rpc('open_deposit',{id:b});
+  const incomplete=(await db.query('select id from public.deposits where closed_at is null')).rows[0].id;
+  await admin();await db.query("update public.deposits set matures_at=now()-interval '1 day' where id=$1",[incomplete]);
+  await login(s2,'code.bb@students.invalid');await rpc('close_deposit',{id:incomplete});assert.equal(await balance(s2),111);
+ });
+ await t.test('price changes publish news and reject stale quotes',async()=>{
+  await login(teacher,'teacher@example.test');await rpc('price',{id:company,price:12,note:'새로운 기술 발표'});
+  await login(s1,'code.aa@students.invalid');await assert.rejects(rpc('trade',{id:company,quantity:1,expected_price:10,reason:'오래된 가격'}),/주가가 바뀌/);
+  await rpc('trade',{id:company,quantity:1,expected_price:12,reason:'기술 발표 확인'});assert.equal(await balance(s1),42);
+ });
  await t.test('student records stay private; disabled accounts lose access',async()=>{
   await login(s2,'code.bb@students.invalid');assert.equal((await db.query("select * from public.orders")).rows.length,0);
   await login(other,'other@example.test');assert.equal((await db.query('select * from public.members')).rows.length,0);
