@@ -33,7 +33,7 @@ DB 통합 테스트는 PostgreSQL 엔진 PGlite를 사용합니다. `npm install
 
 ## 최초 연결
 
-1. Supabase 새 프로젝트에 `supabase/migrations/202612150001_class_economy.sql` 적용.
+1. Supabase 새 프로젝트에 `supabase/migrations/`의 SQL 파일을 파일명 순서대로 적용.
 2. `supabase/functions/manage-students/index.ts`를 `manage-students`로 배포. 함수 내부에서 Auth 사용자 검증을 수행합니다. 현대 publishable 키 호환을 위해 게이트웨이 JWT 검증은 끄고 내부 검증을 유지합니다.
 3. `public/config.js`에 프로젝트 URL 및 **공개 publishable 키** 입력. 서비스 역할·비밀 키는 절대 입력하거나 커밋하지 않습니다.
 4. Auth의 사이트 URL과 허용 redirect URL에 GitHub Pages 주소를 등록합니다. 교사 계정 생성은 이메일 인증 후 사용합니다. Supabase 기본 이메일 발송량은 제한될 수 있으므로 실제 교사 다수 운영에는 SMTP 설정을 검토합니다.
@@ -56,3 +56,13 @@ DB 통합 테스트는 PostgreSQL 엔진 PGlite를 사용합니다. `npm install
 학생은 별명과 임의 아이디로 등록할 수 있습니다. 실제 개인정보·민감정보 수집을 최소화하고 학교 운영 절차에 맞춰 접근과 보관 기간을 정하세요. 공개 Pages 저장소에는 소스와 공개 API 키만 포함하며 학생 기록과 발급 비밀번호는 포함하지 않습니다.
 
 폰트 저작권과 라이선스: `public/fonts/OFL.txt`.
+
+## 현재 배포
+
+- 웹앱: https://kboy8183.github.io/class-economy/
+- 소스: https://github.com/kboy8183/class-economy
+- 데이터베이스: `class-economy` · 서울 리전 (`ap-northeast-2`).
+- 공개 API 함수는 SECURITY INVOKER이며, 권한을 확인하는 변경 로직은 REST 비공개 스키마에 둡니다.
+- 학생용 데이터 테이블 전체에 RLS를 적용하고, 브라우저의 직접 쓰기 권한은 차단했습니다.
+- Supabase Free 기본 메일 발송은 프로젝트 팀에 속한 이메일 등으로 제한될 수 있습니다. 다른 선생님에게 서비스를 개방하려면 [사용자 정의 SMTP](https://supabase.com/docs/guides/auth/auth-smtp)를 연결하세요. 학생 발급은 이메일 발송 없이 작동합니다.
+- 플랫폼 보안 검사에서 유출 비밀번호 차단 기능이 꺼져 있다고 안내됩니다. 사용 가능한 요금제에서 [비밀번호 보호](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection)를 설정할 수 있습니다. 이 앱의 발급 비밀번호는 10자 이상이며 무작위 생성값을 기본으로 제안합니다.

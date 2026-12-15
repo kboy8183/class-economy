@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 
 test('Postgres transactions, permissions and classroom economy', {skip:!process.env.PGLITE_MODULE}, async t=>{
@@ -11,7 +11,8 @@ test('Postgres transactions, permissions and classroom economy', {skip:!process.
  create function auth.uid() returns uuid language sql stable as $$ select (nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid $$;
  create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;
  grant usage on schema auth to authenticated; grant execute on all functions in schema auth to authenticated;`);
- await db.exec(await readFile(new URL('../supabase/migrations/202612150001_class_economy.sql',import.meta.url),'utf8'));
+ const migrationDir=new URL('../supabase/migrations/',import.meta.url);
+ for(const file of (await readdir(migrationDir)).filter(f=>f.endsWith('.sql')).sort())await db.exec(await readFile(new URL(file,migrationDir),'utf8'));
  const teacher=randomUUID(),other=randomUUID(),s1=randomUUID(),s2=randomUUID();
  for(const id of [teacher,other,s1,s2])await db.query('insert into auth.users values($1)',[id]);
  const login=async(id,email)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:id,email})]);await db.exec('set role authenticated');};
