@@ -1,4 +1,4 @@
-import {escapeHtml as e,studentEmail,integer,bankQuote,stockValue} from './domain.js';
+import {escapeHtml as e,studentEmail,integer,bankQuote,stockValue} from './domain.js?v=20261215-2';
 const $=s=>document.querySelector(s), config=window.APP_CONFIG||{}, money=n=>Number(n||0).toLocaleString('ko-KR'), date=s=>new Date(s).toLocaleDateString('ko-KR',{month:'short',day:'numeric'});
 const tables=['members','entries','products','orders','bank_products','deposits','companies','price_history','holdings','stock_trades','announcements'];
 let session=JSON.parse(sessionStorage.getItem('economy_session')||'null'),data={},cls=null,teacher=false,page='home',busy=false,authTab='student',demo=false;
